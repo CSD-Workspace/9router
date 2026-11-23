@@ -98,6 +98,7 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
           connectionProxyUrl: resolvedProxy.connectionProxyUrl,
           connectionNoProxy: resolvedProxy.connectionNoProxy,
           connectionProxyPoolId: resolvedProxy.proxyPoolId || null,
+          connectionProxyPoolName: resolvedProxy.proxyPool?.name || null,
           vercelRelayUrl: resolvedProxy.vercelRelayUrl || "",
           strictProxy: resolvedProxy.strictProxy === true,
         },
@@ -125,7 +126,7 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
     // Filter out model-locked, excluded, and Antigravity quota-exhausted connections.
     const availableConnections = connections.filter(c => {
       if (excludeSet.has(c.id)) return false;
-      if (isModelLockActive(c, model)) return false;
+      if (!options?.ignoreModelLock && isModelLockActive(c, model)) return false;
       if (isAzureDeployment) {
         const data = c.providerSpecificData;
         if (data?.deploymentMode === "pool" && !getAzureDeploymentPool(data).includes(model)) return false;
@@ -263,6 +264,7 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
         connectionProxyUrl: resolvedProxy.connectionProxyUrl,
         connectionNoProxy: resolvedProxy.connectionNoProxy,
         connectionProxyPoolId: resolvedProxy.proxyPoolId || null,
+        connectionProxyPoolName: resolvedProxy.proxyPool?.name || null,
         vercelRelayUrl: resolvedProxy.vercelRelayUrl || "",
         strictProxy: resolvedProxy.strictProxy === true,
       },

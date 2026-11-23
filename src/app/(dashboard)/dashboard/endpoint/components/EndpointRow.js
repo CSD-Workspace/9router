@@ -3,10 +3,12 @@
 import { Input } from "@/shared/components";
 
 /** Reusable endpoint row component */
-export default function EndpointRow({ label, url, copyId, copied, onCopy, badge, actions }) {
+export default function EndpointRow({ label, labelTitle, url, copyId, copied, onCopy, badge, actions }) {
   return (
     <div className="flex items-center gap-2">
-      <span className={`flex h-9 shrink-0 items-center text-xs font-mono min-w-[88px] ${
+      <span
+        title={labelTitle}
+        className={`flex h-9 shrink-0 items-center text-xs font-mono min-w-[88px] ${
           (badge === "CF" || badge === "TS") ? "text-primary" : "text-text-muted"
         }`}>{label}</span>
       <Input value={url} readOnly aria-label={`${label} endpoint URL`} className="flex-1 font-mono text-sm" inputClassName="h-9 py-0" />
