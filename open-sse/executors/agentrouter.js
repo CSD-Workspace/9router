@@ -367,6 +367,16 @@ export class AgentRouterExecutor extends DefaultExecutor {
       delete transformed.store;
     }
 
+    // Request usage stats in streaming /chat/completions chunks when upstream supports it
+    if (
+      stream &&
+      !this.isClaudeModel(model) &&
+      !this.isResponsesModel(model) &&
+      !transformed.stream_options
+    ) {
+      transformed.stream_options = { include_usage: true };
+    }
+
     return transformed;
   }
 

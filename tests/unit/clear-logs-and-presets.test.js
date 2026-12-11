@@ -72,7 +72,7 @@ describe("Custom Header Presets", () => {
   it("opencode preset includes opencode user agent", () => {
     const opencode = HEADER_PRESETS.find((p) => p.id === "opencode");
     expect(opencode).toBeDefined();
-    expect(opencode.headers["User-Agent"]).toBe("opencode/1.18.25");
+    expect(opencode.headers["User-Agent"]).toBe("opencode/2.5.1");
   });
 });
 

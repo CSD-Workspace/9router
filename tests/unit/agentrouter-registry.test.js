@@ -29,7 +29,7 @@ describe("AgentRouter Registry & Free Tier Integration", () => {
     expect(PROVIDERS.agentrouter).toBeDefined();
     expect(PROVIDER_MODELS.ar).toBeDefined();
     const modelIds = PROVIDER_MODELS.ar.map((m) => m.id);
-    expect(modelIds).toEqual(["gpt-6.2-astra", "gpt-6.2-sol"]);
+    expect(modelIds).toEqual(["gpt-6.2-astra", "gpt-6.2-sol", "gemini-4-carbon", "gemini-4-neon"]);
   });
 
   it("resolves targetFormat and supportedFormats for curated models", () => {
@@ -38,6 +38,12 @@ describe("AgentRouter Registry & Free Tier Integration", () => {
 
     expect(getModelTargetFormat("ar", "gpt-6.2-sol")).toBe(FORMATS.OPENAI_RESPONSES);
     expect(getModelSupportedFormats("ar", "gpt-6.2-sol")).toContain(FORMATS.OPENAI_RESPONSES);
+
+    expect(getModelTargetFormat("ar", "gemini-4-carbon")).toBe(FORMATS.OPENAI);
+    expect(getModelSupportedFormats("ar", "gemini-4-carbon")).toContain(FORMATS.OPENAI);
+
+    expect(getModelTargetFormat("ar", "gemini-4-neon")).toBe(FORMATS.OPENAI);
+    expect(getModelSupportedFormats("ar", "gemini-4-neon")).toContain(FORMATS.OPENAI);
   });
 
   it("resolves endpoint family for uncurated passthrough models", () => {

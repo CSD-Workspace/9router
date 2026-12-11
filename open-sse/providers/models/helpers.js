@@ -68,7 +68,7 @@ export function opencodeFamilyFormats(modelId) {
 const AGENTROUTER_FAMILIES = [
   { match: /^claude-/i, supportedFormats: [FORMATS.CLAUDE], targetFormat: FORMATS.CLAUDE },
   { match: /^(gpt-[56]|.*-codex|codex|grok-build|muse[-_]?spark)/i, supportedFormats: [FORMATS.OPENAI_RESPONSES], targetFormat: FORMATS.OPENAI_RESPONSES },
-  { match: /^(deepseek|glm|gpt|qwen|kimi|moonshot|minimax)/i, supportedFormats: [FORMATS.OPENAI], targetFormat: FORMATS.OPENAI },
+  { match: /^(deepseek|glm|gpt|qwen|kimi|moonshot|minimax|gemini)/i, supportedFormats: [FORMATS.OPENAI], targetFormat: FORMATS.OPENAI },
 ];
 
 export function agentrouterFamilyFormats(modelId) {

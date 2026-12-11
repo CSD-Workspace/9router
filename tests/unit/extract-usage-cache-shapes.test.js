@@ -12,7 +12,7 @@ vi.mock("../../open-sse/utils/stream.js", () => ({
   formatSSE: vi.fn(),
 }));
 
-import { extractUsageFromResponse } from "../../open-sse/handlers/chatCore/requestDetail.js";
+import { extractUsageFromResponse, resolveUsageWithFallback } from "../../open-sse/handlers/chatCore/requestDetail.js";
 import { canonicalizeUsage } from "../../open-sse/utils/usageTracking.js";
 
 // The three real-world usage shapes and how extractUsageFromResponse() must
@@ -110,5 +110,33 @@ describe("extractUsageFromResponse cache surfaces", () => {
     // Non-final Ollama chunk (done:false) carries no usage — must not match.
     expect(extractUsageFromResponse({ model: "x", done: false, prompt_eval_count: 5 }))
       .toBeNull();
+  });
+
+  it("falls back to estimated tokens when response has content but usage is missing or 0/0", () => {
+    const reqBody = { model: "gemini-4-neon", messages: [{ role: "user", content: "hi" }] };
+    const respBody = {
+      id: "chatcmpl-1",
+      choices: [{ message: { role: "assistant", content: "Hello. What are we working on?" }, finish_reason: "stop" }],
+    };
+
+    const fromMissing = resolveUsageWithFallback(extractUsageFromResponse(respBody), reqBody, respBody);
+    expect(fromMissing.prompt_tokens).toBeGreaterThan(0);
+    expect(fromMissing.completion_tokens).toBeGreaterThan(0);
+    expect(fromMissing.estimated).toBe(true);
+
+    const zeroResp = { ...respBody, usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } };
+    const fromZero = resolveUsageWithFallback(extractUsageFromResponse(zeroResp), reqBody, zeroResp);
+    expect(fromZero.prompt_tokens).toBeGreaterThan(0);
+    expect(fromZero.completion_tokens).toBeGreaterThan(0);
+    expect(fromZero.estimated).toBe(true);
+
+    const realResp = { ...respBody, usage: { prompt_tokens: 15, completion_tokens: 9, total_tokens: 24 } };
+    const fromReal = resolveUsageWithFallback(extractUsageFromResponse(realResp), reqBody, realResp);
+    expect(fromReal.prompt_tokens).toBe(15);
+    expect(fromReal.completion_tokens).toBe(9);
+    expect(fromReal.estimated).toBeUndefined();
+
+    const emptyResp = { id: "chatcmpl-2", choices: [{ message: { role: "assistant", content: "" }, finish_reason: "stop" }] };
+    expect(resolveUsageWithFallback(extractUsageFromResponse(emptyResp), reqBody, emptyResp)).toBeNull();
   });
 });

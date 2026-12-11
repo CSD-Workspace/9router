@@ -60,7 +60,7 @@ export default {
     validateUrl: "https://agentrouter.org/v1/messages",
     format: "claude",
     headers: {
-      "User-Agent": "claude-cli/2.1.280 (external, sdk-cli)",
+      "User-Agent": "claude-cli/2.1.337 (external, sdk-cli)",
       "Anthropic-Dangerous-Direct-Browser-Access": "true",
       "X-App": "cli",
     },
@@ -75,6 +75,8 @@ export default {
   models: [
     { id: "gpt-6.2-astra", name: "GPT 6.2 Astra (AgentRouter)", supportedFormats: ["openai-responses"], targetFormat: "openai-responses", contextLength: 200000 },
     { id: "gpt-6.2-sol", name: "GPT 6.2 Sol (AgentRouter)", supportedFormats: ["openai-responses"], targetFormat: "openai-responses", contextLength: 200000 },
+    { id: "gemini-4-carbon", name: "Gemini 4 Carbon (AgentRouter)", supportedFormats: ["openai"], targetFormat: "openai", contextLength: 1000000 },
+    { id: "gemini-4-neon", name: "Gemini 4 Neon (AgentRouter)", supportedFormats: ["openai"], targetFormat: "openai", contextLength: 1000000 },
   ],
   thinkingConfig: {
     options: ["auto", "on", "off"],

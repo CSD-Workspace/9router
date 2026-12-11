@@ -24,13 +24,15 @@ export default function CustomConfigCard({ providerId }) {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data) return;
-        // Effective set = registry built-ins with user overrides layered on top
+        // If user has saved custom headers, show them as-is; otherwise pre-fill registry built-ins
         const builtinHeaders = data.builtinHeaders || {};
-        const effective = { ...builtinHeaders, ...(data.headers || {}) };
+        const savedHeaders = data.headers || {};
+        const hasSaved = Object.keys(savedHeaders).length > 0;
+        const effective = hasSaved ? savedHeaders : builtinHeaders;
         const headerRows = Object.entries(effective).map(([name, value]) => ({ name, value }));
         setBuiltin(builtinHeaders);
         setRows(headerRows.length ? headerRows : [{ name: "", value: "" }]);
-        setHasOverride(Object.keys(data.headers || {}).length > 0);
+        setHasOverride(hasSaved);
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -41,9 +43,8 @@ export default function CustomConfigCard({ providerId }) {
   };
 
   const save = useCallback(async () => {
-    // Diff-on-save: only rows differing from the registry default become overrides,
-    // so a code-side registry bump still wins for everything the user left alone.
-    const headers = {};
+    const collected = {};
+    const seenLower = new Set();
     for (const r of rows.filter((r) => r.name.trim())) {
       const name = r.name.trim();
       if (!HEADER_NAME_RE.test(name)) {
@@ -54,12 +55,21 @@ export default function CustomConfigCard({ providerId }) {
         notify.error(`Header ${name} cannot be overridden`);
         return;
       }
-      if (name in headers) {
+      if (seenLower.has(name.toLowerCase())) {
         notify.error(`Duplicate header name: ${name}`);
         return;
       }
-      if (r.value !== builtin[name]) headers[name] = r.value;
+      seenLower.add(name.toLowerCase());
+      collected[name] = r.value;
     }
+
+    // If the saved set matches registry defaults exactly, clear overrides so registry bumps still apply.
+    const builtinEntries = Object.entries(builtin);
+    const collectedEntries = Object.entries(collected);
+    const matchesBuiltin =
+      collectedEntries.length === builtinEntries.length &&
+      collectedEntries.every(([k, v]) => k in builtin && builtin[k] === v);
+    const headers = matchesBuiltin ? {} : collected;
 
     setSaving(true);
     try {
@@ -81,7 +91,8 @@ export default function CustomConfigCard({ providerId }) {
   }, [rows, builtin, providerId, notify]);
 
   const resetToBuiltin = () => {
-    setRows(Object.entries(builtin).map(([name, value]) => ({ name, value })));
+    const builtinRows = Object.entries(builtin).map(([name, value]) => ({ name, value }));
+    setRows(builtinRows.length ? builtinRows : [{ name: "", value: "" }]);
   };
 
   const applyPreset = (presetId) => {
@@ -89,23 +100,8 @@ export default function CustomConfigCard({ providerId }) {
     const preset = HEADER_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
 
-    setRows((prev) => {
-      const next = [...prev];
-      for (const [pName, pValue] of Object.entries(preset.headers)) {
-        const existingIdx = next.findIndex((r) => r.name.trim().toLowerCase() === pName.toLowerCase());
-        if (existingIdx !== -1) {
-          next[existingIdx] = { ...next[existingIdx], value: pValue };
-        } else {
-          const emptyIdx = next.findIndex((r) => !r.name.trim() && !r.value.trim());
-          if (emptyIdx !== -1) {
-            next[emptyIdx] = { name: pName, value: pValue };
-          } else {
-            next.push({ name: pName, value: pValue });
-          }
-        }
-      }
-      return next.length ? next : [{ name: "", value: "" }];
-    });
+    const nextRows = Object.entries(preset.headers).map(([name, value]) => ({ name, value }));
+    setRows(nextRows.length ? nextRows : [{ name: "", value: "" }]);
     notify.success(`Applied preset: ${preset.name}`);
   };
 

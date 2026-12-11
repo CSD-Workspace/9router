@@ -1,6 +1,6 @@
 import { saveRequestUsage, appendRequestLog, saveRequestDetail } from "@/lib/usageDb.js";
 import { COLORS } from "../../utils/stream.js";
-import { canonicalizeUsage } from "../../utils/usageTracking.js";
+import { canonicalizeUsage, estimateInputTokens, estimateOutputTokens, hasValidUsage } from "../../utils/usageTracking.js";
 
 const OPTIONAL_PARAMS = [
   "temperature", "top_p", "top_k",
@@ -24,35 +24,37 @@ export function extractRequestConfig(body, stream) {
 export function extractUsageFromResponse(responseBody) {
   if (!responseBody || typeof responseBody !== "object") return null;
 
+  const rawUsage = responseBody.usage || responseBody.response?.usage;
+
   // Claude format
   // Note: OpenAI Responses usage ({input_tokens, input_tokens_details:{cached_tokens}})
   // also matches this branch. Its prompt is cache-INCLUSIVE and its cache rides in
   // input_tokens_details, so emit it as cached_tokens — the convention
   // canonicalizeUsage() passes through without folding. Reading it here keeps
   // cache accounting correct for /v1/responses and codex traffic.
-  if (responseBody.usage?.input_tokens !== undefined) {
+  if (rawUsage?.input_tokens !== undefined) {
     return {
-      prompt_tokens: responseBody.usage.input_tokens || 0,
-      completion_tokens: responseBody.usage.output_tokens || 0,
-      cached_tokens: responseBody.usage.cached_tokens ?? responseBody.usage.input_tokens_details?.cached_tokens,
-      cache_read_input_tokens: responseBody.usage.cache_read_input_tokens,
-      cache_creation_input_tokens: responseBody.usage.cache_creation_input_tokens,
-      cache_creation_1h_input_tokens: responseBody.usage.cache_creation?.ephemeral_1h_input_tokens
+      prompt_tokens: rawUsage.input_tokens || 0,
+      completion_tokens: rawUsage.output_tokens || 0,
+      cached_tokens: rawUsage.cached_tokens ?? rawUsage.input_tokens_details?.cached_tokens,
+      cache_read_input_tokens: rawUsage.cache_read_input_tokens,
+      cache_creation_input_tokens: rawUsage.cache_creation_input_tokens,
+      cache_creation_1h_input_tokens: rawUsage.cache_creation?.ephemeral_1h_input_tokens
     };
   }
 
   // OpenAI format
-  if (responseBody.usage?.prompt_tokens !== undefined) {
+  if (rawUsage?.prompt_tokens !== undefined) {
     return {
-      prompt_tokens: responseBody.usage.prompt_tokens || 0,
-      completion_tokens: responseBody.usage.completion_tokens || 0,
-      cached_tokens: responseBody.usage.cached_tokens ?? responseBody.usage.prompt_tokens_details?.cached_tokens,
-      reasoning_tokens: responseBody.usage.completion_tokens_details?.reasoning_tokens
+      prompt_tokens: rawUsage.prompt_tokens || 0,
+      completion_tokens: rawUsage.completion_tokens || 0,
+      cached_tokens: rawUsage.cached_tokens ?? rawUsage.prompt_tokens_details?.cached_tokens,
+      reasoning_tokens: rawUsage.completion_tokens_details?.reasoning_tokens
     };
   }
 
   // Gemini format. Antigravity / gemini-cli wrap the payload in { response: {...} }.
-  const usageMetadata = responseBody.usageMetadata || responseBody.response?.usageMetadata;
+  const usageMetadata = responseBody.usageMetadata || responseBody.response?.usageMetadata || (rawUsage?.promptTokenCount !== undefined || rawUsage?.candidatesTokenCount !== undefined ? rawUsage : null);
   if (usageMetadata) {
     return {
       prompt_tokens: usageMetadata.promptTokenCount || 0,
@@ -78,6 +80,111 @@ export function extractUsageFromResponse(responseBody) {
   }
 
   return null;
+}
+
+/**
+ * Measure total output character length across OpenAI, Responses, Claude, and Gemini response shapes.
+ * Used as a guard + input for token estimation when upstream omits usage or returns 0/0 despite returning data.
+ */
+export function measureResponseOutputLength(responseBody) {
+  if (!responseBody || typeof responseBody !== "object") return 0;
+  let len = 0;
+
+  // OpenAI Chat Completions
+  if (Array.isArray(responseBody.choices)) {
+    for (const choice of responseBody.choices) {
+      const msg = choice?.message || choice?.delta;
+      if (!msg) continue;
+      if (typeof msg.content === "string") len += msg.content.length;
+      else if (Array.isArray(msg.content)) {
+        for (const part of msg.content) {
+          if (typeof part?.text === "string") len += part.text.length;
+        }
+      }
+      if (typeof msg.reasoning_content === "string") len += msg.reasoning_content.length;
+      if (typeof msg.reasoning === "string") len += msg.reasoning.length;
+      if (Array.isArray(msg.tool_calls)) {
+        for (const tc of msg.tool_calls) {
+          if (typeof tc?.function?.name === "string") len += tc.function.name.length;
+          if (typeof tc?.function?.arguments === "string") len += tc.function.arguments.length;
+        }
+      }
+    }
+  }
+
+  // OpenAI Responses API
+  if (Array.isArray(responseBody.output)) {
+    for (const item of responseBody.output) {
+      if (!item || typeof item !== "object") continue;
+      if (Array.isArray(item.content)) {
+        for (const c of item.content) {
+          if (typeof c?.text === "string") len += c.text.length;
+        }
+      }
+      if (Array.isArray(item.summary)) {
+        for (const s of item.summary) {
+          if (typeof s?.text === "string") len += s.text.length;
+        }
+      }
+      if (typeof item.arguments === "string") len += item.arguments.length;
+      if (typeof item.input === "string") len += item.input.length;
+    }
+  }
+
+  // Claude Messages API
+  if (Array.isArray(responseBody.content)) {
+    for (const block of responseBody.content) {
+      if (!block || typeof block !== "object") continue;
+      if (typeof block.text === "string") len += block.text.length;
+      if (typeof block.thinking === "string") len += block.thinking.length;
+      if (block.type === "tool_use") {
+        if (typeof block.name === "string") len += block.name.length;
+        if (block.input !== undefined) {
+          try { len += JSON.stringify(block.input).length; } catch {}
+        }
+      }
+    }
+  } else if (typeof responseBody.content === "string") {
+    len += responseBody.content.length;
+  }
+
+  // Gemini / Antigravity
+  const candidates = responseBody.candidates || responseBody.response?.candidates;
+  if (Array.isArray(candidates)) {
+    for (const cand of candidates) {
+      const parts = cand?.content?.parts;
+      if (!Array.isArray(parts)) continue;
+      for (const part of parts) {
+        if (typeof part?.text === "string") len += part.text.length;
+        if (part?.functionCall) {
+          if (typeof part.functionCall.name === "string") len += part.functionCall.name.length;
+          if (part.functionCall.args !== undefined) {
+            try { len += JSON.stringify(part.functionCall.args).length; } catch {}
+          }
+        }
+      }
+    }
+  }
+
+  return len;
+}
+
+/**
+ * Fall back to character-based token estimation when upstream omits usage or reports 0/0
+ * even though the response carries actual output content.
+ */
+export function resolveUsageWithFallback(usage, requestBody, responseBody) {
+  if (hasValidUsage(usage)) return usage;
+  const outputLength = measureResponseOutputLength(responseBody);
+  if (outputLength <= 0) return usage;
+  const promptTokens = estimateInputTokens(requestBody);
+  const completionTokens = estimateOutputTokens(outputLength);
+  return {
+    prompt_tokens: promptTokens,
+    completion_tokens: completionTokens,
+    total_tokens: promptTokens + completionTokens,
+    estimated: true,
+  };
 }
 
 export function buildRequestDetail(base, overrides = {}) {
