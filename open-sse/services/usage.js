@@ -33,6 +33,8 @@ import { getSyntheticUsage } from "./usage/synthetic.js";
 import { getGoogleAiPlanUsage } from "./usage/google-ai-plan.js";
 import { getDeepRelayUsage } from "./usage/deeprelay.js";
 import { getOpenDesignUsage } from "./usage/opendesign.js";
+import { getAgentrouterUsage } from "./usage/agentrouter.js";
+import { isNewApiAggregatorBalanceConnection, getNewApiAggregatorUsage } from "./newApiAggregatorQuotaFetcher.js";
 import {
   getIflowUsage,
   getOllamaUsage,
@@ -91,6 +93,8 @@ const USAGE_HANDLERS = {
   chatgpt: () => ({
     message: "OpenAI exposes no quota API for Sign in with ChatGPT. Check plan usage at https://chatgpt.com/settings/usage.",
   }),
+  agentrouter: (c) => getAgentrouterUsage(c, c.proxyOptions),
+  ar: (c) => getAgentrouterUsage(c, c.proxyOptions),
 };
 
 // Qoder intl/CN share one usage path: PATs must be exchanged to a job token
@@ -109,8 +113,15 @@ export async function getUsageForProvider(connection, proxyOptions = null, optio
   };
 
   const handler = USAGE_HANDLERS[provider];
-  if (!handler) return { message: `Usage API not implemented for ${provider}` };
+  if (!handler) {
+    if (isNewApiAggregatorBalanceConnection(connection)) {
+      return await getNewApiAggregatorUsage(connection, proxyOptions);
+    }
+    return { message: `Usage API not implemented for ${provider}` };
+  }
   return await handler({
+    id: connection.id || connection.connectionId,
+    connectionId: connection.connectionId || connection.id,
     provider,
     authType: connection.authType,
     accessToken,

@@ -15,7 +15,7 @@ function getTimeString() {
  * @param {string} options.provider - Provider name
  * @param {string} options.model - Model name
  */
-export function createStreamController({ onDisconnect, onError, onFinish, onActivity, log, provider, model, reqTag = "" } = {}) {
+export function createStreamController({ onDisconnect, onError, onComplete, onFinish, onActivity, log, provider, model, reqTag = "" } = {}) {
   const abortController = new AbortController();
   const startTime = Date.now();
   let disconnected = false;
@@ -65,6 +65,8 @@ export function createStreamController({ onDisconnect, onError, onFinish, onActi
         clearTimeout(abortTimeout);
         abortTimeout = null;
       }
+
+      onComplete?.();
     },
 
     // Call on error

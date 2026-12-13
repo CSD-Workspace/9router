@@ -347,10 +347,12 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       fetch("/api/provider-nodes").then((r) => r.ok ? r.json() : null),
     ])
       .then(([d, nodesData]) => {
-        // Build node name lookup for custom providers
+        // Build node name and prefix lookup for custom providers
         const nodeNameMap = {};
+        const nodePrefixMap = {};
         for (const node of (nodesData?.nodes || [])) {
           nodeNameMap[node.id] = node.name;
+          nodePrefixMap[node.id] = node.prefix;
         }
         const seen = new Set();
         const unique = (d?.connections || []).filter((c) => {
@@ -363,6 +365,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         }).map((c) => ({
           ...c,
           nodeName: nodeNameMap[c.provider] || null,
+          prefix: nodePrefixMap[c.provider] || null,
         }));
         const noAuthProviders = Object.values(FREE_PROVIDERS)
           .filter((p) => p.noAuth && !p.hidden && !seen.has(p.id) && isLLMProvider(p.id))
@@ -406,6 +409,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     let lastPendingKey = null;
     let lastRecentKey = null;
     let lastErrorProvider = null;
+    let lastActiveCount = null;
 
     const applyLive = () => {
       frameId = 0;
@@ -416,6 +420,9 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       const pendingKey = JSON.stringify(data.pending ?? {});
       const recentKey = JSON.stringify(data.recentRequests ?? []);
       const errorProvider = data.errorProvider ?? "";
+      const activeRequestCount = typeof data.activeRequestCount === "number"
+        ? data.activeRequestCount
+        : (Array.isArray(data.activeRequests) ? data.activeRequests.length : undefined);
       const patch = {};
       if (pendingKey !== lastPendingKey) {
         lastPendingKey = pendingKey;
@@ -428,6 +435,10 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       if (errorProvider !== lastErrorProvider) {
         lastErrorProvider = errorProvider;
         patch.errorProvider = errorProvider;
+      }
+      if (activeRequestCount !== undefined && activeRequestCount !== lastActiveCount) {
+        lastActiveCount = activeRequestCount;
+        patch.activeRequestCount = activeRequestCount;
       }
       if (Object.keys(patch).length === 0) return;
       setLiveStats((prev) => ({ ...(prev || {}), ...patch }));
@@ -625,6 +636,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       <MemoProviderTopology
         providers={providers}
         activeProviders={activeProviders}
+        activeRequestCount={liveStats?.activeRequestCount ?? periodStats?.activeRequestCount}
         errorProvider={liveStats?.errorProvider ?? periodStats?.errorProvider ?? ""}
       />
       <RecentRequests requests={liveStats?.recentRequests ?? periodStats?.recentRequests ?? []} />

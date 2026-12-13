@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useEffect, useCallback, useRef } from "react";
+import React, { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import PropTypes from "prop-types";
 import {
   ReactFlow,
@@ -29,7 +29,7 @@ function getProviderImageUrl(providerId) {
 }
 
 // Custom provider node - rectangle with image + name
-function ProviderNode({ data }) {
+const ProviderNode = React.memo(function ProviderNode({ data }) {
   const { label, color, imageUrl, textIcon, active } = data;
   const [imgError, setImgError] = useState(false);
   return (
@@ -84,7 +84,7 @@ function ProviderNode({ data }) {
       )}
     </div>
   );
-}
+});
 
 ProviderNode.propTypes = {
   data: PropTypes.object.isRequired,
@@ -105,8 +105,9 @@ function usePrefersReducedMotion() {
 }
 
 // Center 9Router node — pulse/glow on card only (no expanding rings)
-function RouterNode({ data }) {
-  const powering = (data.activeCount || 0) > 0;
+const RouterNode = React.memo(function RouterNode({ data }) {
+  const activeCount = data.activeCount || 0;
+  const powering = activeCount > 0;
   return (
     <div
       className={`relative z-[1] flex items-center justify-center px-5 py-3 rounded-[16px] border min-w-[130px] ${
@@ -138,14 +139,14 @@ function RouterNode({ data }) {
       )}
     </div>
   );
-}
+});
 
 RouterNode.propTypes = {
   data: PropTypes.object.isRequired,
 };
 
 // Active: soft glass glow + flowing light. Idle/error: solid BaseEdge.
-function TopologyEdge({
+const TopologyEdge = React.memo(function TopologyEdge({
   id,
   sourceX,
   sourceY,
@@ -246,7 +247,7 @@ function TopologyEdge({
       )}
     </g>
   );
-}
+});
 
 TopologyEdge.propTypes = {
   id: PropTypes.string,
@@ -295,8 +296,19 @@ function MeasurementGuard() {
   return null;
 }
 
+function isProviderMatched(p, tokenSet) {
+  if (!tokenSet || tokenSet.size === 0) return false;
+  const candidates = [
+    p.provider?.toLowerCase(),
+    p.id?.toLowerCase(),
+    p.nodeName?.toLowerCase(),
+    p.prefix?.toLowerCase(),
+  ].filter(Boolean);
+  return candidates.some((c) => tokenSet.has(c));
+}
+
 // Place N nodes evenly along an ellipse around the router center.
-function buildLayout(providers, activeSet, errorSet, reduceMotion = false) {
+function buildLayout(providers, activeSet, errorSet, reduceMotion = false, activeCount = 0) {
   const nodeW = 180;
   const nodeH = 30;
   const routerW = 120;
@@ -311,7 +323,7 @@ function buildLayout(providers, activeSet, errorSet, reduceMotion = false) {
   const ry = Math.max(200, rx * 0.55); // ellipse ratio ~0.55
   if (count === 0) {
     return {
-      nodes: [{ id: "router", type: "router", position: { x: 0, y: 0 }, data: { activeCount: 0 }, draggable: false }],
+      nodes: [{ id: "router", type: "router", position: { x: 0, y: 0 }, data: { activeCount }, draggable: false }],
       edges: [],
     };
   }
@@ -323,7 +335,7 @@ function buildLayout(providers, activeSet, errorSet, reduceMotion = false) {
     id: "router",
     type: "router",
     position: { x: -routerW / 2, y: -routerH / 2 },
-    data: { activeCount: activeSet.size },
+    data: { activeCount },
     draggable: false,
   });
 
@@ -335,9 +347,9 @@ function buildLayout(providers, activeSet, errorSet, reduceMotion = false) {
 
   providers.forEach((p, i) => {
     const config = getProviderConfig(p.provider);
-    const active = activeSet.has(p.provider?.toLowerCase());
-    const error = !active && errorSet.has(p.provider?.toLowerCase());
-    const nodeId = `provider-${p.provider}`;
+    const active = isProviderMatched(p, activeSet);
+    const error = !active && isProviderMatched(p, errorSet);
+    const nodeId = `provider-${p.provider || p.id}`;
     const data = {
       label: (config.name !== p.provider ? config.name : null) || p.nodeName || p.name || p.provider,
       color: config.color || "#6b7280",
@@ -387,13 +399,16 @@ function buildLayout(providers, activeSet, errorSet, reduceMotion = false) {
   return { nodes, edges };
 }
 
-export default function ProviderTopology({ providers = [], activeProviders = [], errorProvider = "" }) {
+export default function ProviderTopology({ providers = [], activeProviders = [], activeRequestCount, errorProvider = "" }) {
   const reduceMotion = usePrefersReducedMotion();
+  const totalActiveCount = typeof activeRequestCount === "number"
+    ? activeRequestCount
+    : activeProviders.length;
   const { nodes: layoutNodes, edges } = useMemo(() => {
     const activeSet = new Set(activeProviders.map((id) => id.toLowerCase()));
     const errorSet = new Set(errorProvider ? [errorProvider.toLowerCase()] : []);
-    return buildLayout(providers, activeSet, errorSet, reduceMotion);
-  }, [providers, activeProviders, errorProvider, reduceMotion]);
+    return buildLayout(providers, activeSet, errorSet, reduceMotion, totalActiveCount);
+  }, [providers, activeProviders, errorProvider, reduceMotion, totalActiveCount]);
 
   // Carry xyflow's own measurements across layout rebuilds. buildLayout returns
   // fresh node objects on every activity change; without `measured` on them,
@@ -424,7 +439,7 @@ export default function ProviderTopology({ providers = [], activeProviders = [],
 
   // Stable key — only remount when provider list changes
   const providersKey = useMemo(
-    () => providers.map((p) => p.provider).sort().join(","),
+    () => providers.map((p) => p.provider || p.id).sort().join(","),
     [providers]
   );
 
@@ -511,5 +526,6 @@ ProviderTopology.propTypes = {
     name: PropTypes.string,
   })),
   activeProviders: PropTypes.arrayOf(PropTypes.string),
+  activeRequestCount: PropTypes.number,
   errorProvider: PropTypes.string,
 };
