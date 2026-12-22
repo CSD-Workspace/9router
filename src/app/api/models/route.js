@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getModelAliases, setModelAlias, getCustomModels } from "@/models";
+import { getModelAliases, setModelAlias, getCustomModels, getProviderNodes } from "@/models";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
 import { AI_MODELS } from "@/shared/constants/models";
 import { getProviderAlias, ALIAS_TO_ID } from "@/shared/constants/providers";
@@ -53,13 +53,24 @@ export async function GET() {
     // provider-scoped entries and falls back to the generic patterns.
     const seenFull = new Set(models.map((m) => m.fullModel));
     const seenRouted = new Set(models.map((m) => m.routedModel));
-    const customModels = (await getCustomModels()).filter((m) => {
+    const [allCustomModels, providerNodes] = await Promise.all([
+      getCustomModels(),
+      getProviderNodes().catch(() => []),
+    ]);
+    const nodePrefixById = new Map(
+      (providerNodes || [])
+        .filter((n) => n?.id && typeof n?.prefix === "string" && n.prefix.trim())
+        .map((n) => [n.id, n.prefix.trim()])
+    );
+    const customModels = allCustomModels.filter((m) => {
       if (!m?.id || (m.kind || m.type || "llm") !== "llm") return false;
       if (seenRouted.has(`${m.providerAlias}/${m.id}`)) return false;
       return !seenFull.has(`${m.providerAlias}/${m.id}`);
     });
     for (const m of customModels) {
       const fullModel = `${m.providerAlias}/${m.id}`;
+      const nodePrefix = nodePrefixById.get(m.providerAlias);
+      const routedModel = nodePrefix ? `${nodePrefix}/${m.id}` : fullModel;
       const providerId = ALIAS_TO_ID[m.providerAlias] || m.providerAlias;
       const c = getCapabilitiesForModel(providerId, m.id);
       const thinkingLevels = getThinkingLevels(providerId, m.id);
@@ -68,7 +79,7 @@ export async function GET() {
         model: m.id,
         name: m.name || m.id,
         fullModel,
-        routedModel: fullModel,
+        routedModel,
         alias: modelAliases[fullModel] || m.id,
         ...(Array.isArray(thinkingLevels) && thinkingLevels.length > 0 ? { thinking_levels: thinkingLevels } : {}),
         caps: {

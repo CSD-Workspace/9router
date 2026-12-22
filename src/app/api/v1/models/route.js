@@ -565,6 +565,7 @@ export async function buildModelsList(kindFilter, options = {}) {
         id: `${providerAlias}/${modelId}`,
         object: "model",
         owned_by: providerAlias,
+        capabilities: getCapabilitiesForModel(providerAlias, modelId),
       });
     }
   } else {

@@ -37,6 +37,7 @@ export function getProviderCustomModelRows({
       fullModel,
       source: "custom",
       type: rowType,
+      caps: model.caps || null,
     });
   }
 

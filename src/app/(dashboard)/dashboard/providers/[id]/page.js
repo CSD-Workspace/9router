@@ -74,6 +74,7 @@ export default function ProviderDetailPage() {
   const [modelsTestError, setModelsTestError] = useState("");
   const [testingModelIds, setTestingModelIds] = useState(() => new Set());
   const [showAddCustomModel, setShowAddCustomModel] = useState(false);
+  const [editingCustomModel, setEditingCustomModel] = useState(null);
   const [selectedConnectionIds, setSelectedConnectionIds] = useState([]);
   const [bulkProxyPoolId, setBulkProxyPoolId] = useState("__none__");
   const [bulkUpdatingProxy, setBulkUpdatingProxy] = useState(false);
@@ -1244,8 +1245,17 @@ export default function ProviderDetailPage() {
           onCopy={copy}
           onSetAlias={handleSetAlias}
           onDeleteAlias={handleDeleteAlias}
-          onAddCustomModel={(modelId) => handleAddCustomModel(modelId, "llm", providerStorageAlias)}
+          onAddCustomModel={(modelId, type = "llm", caps, transport) => handleAddCustomModel(modelId, type, providerStorageAlias, caps, transport)}
           onDeleteCustomModel={(modelId) => handleDeleteCustomModel(modelId, "llm", providerStorageAlias)}
+          onOpenAddModel={() => {
+            setEditingCustomModel(null);
+            setShowAddCustomModel(true);
+          }}
+          onEditModel={(model) => {
+            setEditingCustomModel(model);
+            setShowAddCustomModel(true);
+          }}
+          getCaps={getCaps}
           connections={connections}
           isAnthropic={isAnthropicCompatible}
         />
@@ -2031,18 +2041,22 @@ export default function ProviderDetailPage() {
           isAnthropic={isAnthropicCompatible}
         />
       )}
-      {!isCompatible && (
-        <AddCustomModelModal
-          isOpen={showAddCustomModel}
-          providerAlias={providerStorageAlias}
-          providerDisplayAlias={providerDisplayAlias}
-          onSave={async (modelId, type, caps, transport) => {
-            await handleAddCustomModel(modelId, type, providerStorageAlias, caps, transport);
-            setShowAddCustomModel(false);
-          }}
-          onClose={() => setShowAddCustomModel(false)}
-        />
-      )}
+      <AddCustomModelModal
+        isOpen={showAddCustomModel}
+        providerAlias={providerStorageAlias}
+        providerDisplayAlias={providerDisplayAlias}
+        initialModel={editingCustomModel}
+        hideTypeSelect={isCompatible}
+        onSave={async (modelId, type, caps, transport) => {
+          await handleAddCustomModel(modelId, type, providerStorageAlias, caps, transport);
+          setEditingCustomModel(null);
+          setShowAddCustomModel(false);
+        }}
+        onClose={() => {
+          setEditingCustomModel(null);
+          setShowAddCustomModel(false);
+        }}
+      />
 
       {providerId === "codex" && (
         <BulkImportCodexModal
