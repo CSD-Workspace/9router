@@ -50,9 +50,9 @@ export async function GET(request) {
         try {
           // Push lightweight update immediately so UI reflects changes fast
           if (state.cachedStats) {
-            const { activeRequests, recentRequests, errorProvider } = await getActiveRequests();
+            const { activeRequests, activeRequestCount, recentRequests, errorProvider } = await getActiveRequests();
             if (state.closed) return;
-            const quickStats = { ...state.cachedStats, activeRequests, recentRequests, errorProvider };
+            const quickStats = { ...state.cachedStats, activeRequests, activeRequestCount, recentRequests, errorProvider };
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(quickStats)}\n\n`));
           }
           // Then do full recalc and update cache
@@ -69,9 +69,9 @@ export async function GET(request) {
       state.sendPending = async () => {
         if (state.closed || !state.cachedStats) return;
         try {
-          const { activeRequests, recentRequests, errorProvider } = await getActiveRequests();
+          const { activeRequests, activeRequestCount, recentRequests, errorProvider } = await getActiveRequests();
           if (state.closed) return;
-          const stats = { ...state.cachedStats, activeRequests, recentRequests, errorProvider };
+          const stats = { ...state.cachedStats, activeRequests, activeRequestCount, recentRequests, errorProvider };
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(stats)}\n\n`));
         } catch (error) {
           fail(error);

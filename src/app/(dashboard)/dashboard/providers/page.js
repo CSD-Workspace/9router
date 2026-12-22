@@ -97,6 +97,7 @@ function getConnectionErrorTag(connection) {
 }
 
 const APIKEY_INITIAL_VISIBLE = 20;
+const STATUS_FILTER_STORAGE_KEY = "9router.providers.statusFilter";
 
 export default function ProvidersPage() {
   const [connections, setConnections] = useState([]);
@@ -111,6 +112,11 @@ export default function ProvidersPage() {
   const statusFilter = useHeaderFilterStore((s) => s.value);
   const registerFilter = useHeaderFilterStore((s) => s.register);
   const unregisterFilter = useHeaderFilterStore((s) => s.unregister);
+  useEffect(() => {
+    if (typeof window !== "undefined" && statusFilter) {
+      localStorage.setItem(STATUS_FILTER_STORAGE_KEY, statusFilter);
+    }
+  }, [statusFilter]);
   const notify = useNotificationStore();
   const searchQuery = useHeaderSearchStore((s) => s.query);
   const registerSearch = useHeaderSearchStore((s) => s.register);
@@ -122,7 +128,16 @@ export default function ProvidersPage() {
   }, [registerSearch, unregisterSearch]);
 
   useEffect(() => {
-    registerFilter(STATUS_FILTER_OPTIONS, "all");
+    const saved =
+      typeof window !== "undefined"
+        ? localStorage.getItem(STATUS_FILTER_STORAGE_KEY)
+        : null;
+    const initial = STATUS_FILTER_OPTIONS.some(
+      (option) => option.value === saved,
+    )
+      ? saved
+      : "all";
+    registerFilter(STATUS_FILTER_OPTIONS, initial);
     return () => unregisterFilter();
   }, [registerFilter, unregisterFilter]);
 

@@ -652,7 +652,6 @@ export function prepareClaudeRequest(body, provider = null, apiKey = null, conne
       body.thinking?.type === "enabled" ||
       (textOnly && body.thinking?.type === "adaptive")
     );
-
     // Pass 2 (reverse): add cache_control to last assistant + handle thinking for Anthropic
     let lastAssistantProcessed = false;
     for (let i = filtered.length - 1; i >= 0; i--) {

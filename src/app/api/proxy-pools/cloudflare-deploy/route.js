@@ -1,71 +1,10 @@
 import { NextResponse } from "next/server";
 import { createProxyPool } from "@/models";
 import { buildCloudflareWorkerUploadRequest } from "@/lib/cloudflare-worker-upload";
+import { cloudflareRelayCode as RELAY_WORKER_CODE } from "@/lib/network/relayScripts.js";
 
-// Relay worker source code deployed to Cloudflare
-const RELAY_WORKER_CODE = `
-const DROP_HEADERS = new Set([
-  "host",
-  "connection",
-  "keep-alive",
-  "proxy-authenticate",
-  "proxy-authorization",
-  "proxy-connection",
-  "te",
-  "trailer",
-  "transfer-encoding",
-  "upgrade",
-  "content-length",
-  "x-relay-target",
-  "x-relay-path",
-  "x-real-ip",
-]);
-
-export default {
-  async fetch(request, env, ctx) {
-    const target = request.headers.get("x-relay-target");
-    const relayPath = request.headers.get("x-relay-path") || "/";
-    
-    if (!target) {
-      return new Response(JSON.stringify({ error: "Missing x-relay-target header" }), {
-        status: 400,
-        headers: { "content-type": "application/json" },
-      });
-    }
-
-    const targetUrl = target.replace(/\\/$/, "") + relayPath;
-    const headers = new Headers();
-    for (const [key, value] of request.headers) {
-      const name = key.toLowerCase();
-      if (DROP_HEADERS.has(name) || name.startsWith("cf-") || name.startsWith("x-forwarded-")) continue;
-      headers.set(key, value);
-    }
-
-    const newRequestInit = {
-      method: request.method,
-      headers,
-    };
-
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      newRequestInit.body = request.body;
-      newRequestInit.duplex = "half";
-    }
-
-    try {
-      const response = await fetch(targetUrl, newRequestInit);
-      return new Response(response.body, {
-        status: response.status,
-        headers: response.headers,
-      });
-    } catch (error) {
-      return new Response(JSON.stringify({ error: error.message }), {
-        status: 502,
-        headers: { "content-type": "application/json" },
-      });
-    }
-  },
-};
-`;
+// Relay worker source lives in a shared module so every relay strips the same
+// client-IP and forwarded/hop-by-hop headers (see relayScripts.js).
 
 // POST /api/proxy-pools/cloudflare-deploy
 export async function POST(request) {
@@ -80,6 +19,9 @@ export async function POST(request) {
     }
 
     // 1. Upload Worker Script
+    // Reusing a name replaces that worker: Cloudflare answers a PUT for an
+    // existing script by overwriting it. That is the intended way to refresh a
+    // relay's code after a fix, so no existence check here.
     const workerScriptUrl = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${projectName}`;
 
     const { body: uploadBody, contentType: uploadContentType } = buildCloudflareWorkerUploadRequest({
@@ -150,7 +92,7 @@ export async function POST(request) {
       );
     }
 
-    // Create proxy pool entry with type cloudflare
+    // 4. Create proxy pool entry with type cloudflare
     const proxyPool = await createProxyPool({
       name: projectName,
       proxyUrl: deployUrl,

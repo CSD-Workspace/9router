@@ -60,13 +60,16 @@ export {
 // Usage
 export {
   statsEmitter, trackPendingRequest, getActiveRequests, getActiveProviders,
+  registerActiveRequest, unregisterActiveRequest,
   saveRequestUsage, getUsageHistory, getUsageStats, getKeyUsage, getChartData,
-  appendRequestLog, getRecentLogs,
+  appendRequestLog, getRecentLogs, clearUsageData, deleteUsageDataBefore,
 } from "./repos/usageRepo.js";
 
 // Request details
 export {
   saveRequestDetail, getRequestDetails, getRequestDetailById, getDistinctProviders,
+  getDistinctModels, getDistinctStatuses,
+  getRequestDetailsStats, clearRequestDetails, deleteRequestDetailsBefore,
 } from "./repos/requestDetailsRepo.js";
 
 // Export/import full DB
