@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSettings, updateSettings } from "@/lib/localDb";
 import { PROVIDERS } from "open-sse/config/providers.js";
 import { resolveProviderAlias } from "open-sse/services/model.js";
+import { getPresets } from "@/lib/providers/headerPresets";
 import { getCompatibleDefaultHeaders } from "open-sse/providers/compatibleHeaders.js";
 
 async function hasLinkedPreset(canonical) {
@@ -9,9 +10,8 @@ async function hasLinkedPreset(canonical) {
   const links = settings.providerPresetLinks || {};
   const linkedId = links[canonical];
   if (!linkedId) return false;
-  const preset = Array.isArray(settings.customHeaderPresets)
-    ? settings.customHeaderPresets.find((p) => p.id === linkedId)
-    : null;
+  const presets = await getPresets();
+  const preset = presets.find((entry) => entry.id === linkedId);
   return Boolean(preset && preset.enabled !== false);
 }
 

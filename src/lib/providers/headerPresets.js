@@ -1,4 +1,5 @@
 import { getSettings, updateSettings } from "@/lib/localDb";
+import { mergeHeaderPresets } from "./customHeaders.js";
 import {
   CLIENT_TOOLS,
   DEFAULT_HEADER_PRESETS,
@@ -96,25 +97,7 @@ export function makePresetId(name, existingIds) {
  */
 export async function getPresets() {
   const settings = await getSettings();
-  const stored = Array.isArray(settings.customHeaderPresets) ? settings.customHeaderPresets : [];
-  const byId = new Map(stored.map((p) => [p.id, p]));
-  const merged = DEFAULT_HEADER_PRESETS.map((builtin) => {
-    const saved = byId.get(builtin.id);
-    if (!saved) return { ...builtin };
-    // Backfill headers added to the built-in definition later; saved values win.
-    const savedRows = Array.isArray(saved.headers) ? saved.headers : [];
-    const savedKeys = new Set(savedRows.map((r) => String(r.key || "").toLowerCase()));
-    const rows = [
-      ...savedRows,
-      ...builtin.headers.filter((r) => !savedKeys.has(r.key.toLowerCase())),
-    ];
-    return { ...builtin, ...saved, builtin: true, headers: rows };
-  });
-  const builtinIds = new Set(DEFAULT_HEADER_PRESETS.map((p) => p.id));
-  for (const p of stored) {
-    if (!builtinIds.has(p.id)) merged.push({ ...p, builtin: false });
-  }
-  return merged;
+  return mergeHeaderPresets(settings.customHeaderPresets);
 }
 
 export async function savePresets(presets) {

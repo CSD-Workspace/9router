@@ -311,9 +311,9 @@ export class AgentRouterExecutor extends DefaultExecutor {
       apiKey: credentials?.apiKey || credentials?.accessToken || "",
       customHeaders: this.config.headers,
       body: transformedBody,
+      baseUrl: url,
     });
   }
-
   transformRequest(model, body, stream, credentials) {
     if (!body || typeof body !== "object") return body;
     const transformed = { ...body };
@@ -441,11 +441,15 @@ export class AgentRouterExecutor extends DefaultExecutor {
   }
 
   async dispatch(params) {
+    const rawBase =
+      params.credentials?.providerSpecificData?.baseUrl ||
+      this.config.baseUrl ||
+      DEFAULT_BASE_URL;
     let result = await super.execute(params);
 
     if (result?.response) {
       // In-flight capture of rotated Set-Cookie from response
-      globalWafStore.capture(result.response);
+      globalWafStore.capture(result.response, rawBase);
 
       // Check for WAF 403/405 challenge block page
       if (result.response.status === 403 || result.response.status === 405) {
@@ -457,15 +461,11 @@ export class AgentRouterExecutor extends DefaultExecutor {
               "WAF",
               "Encountered WAF challenge page. Warming up cookies and retrying once...",
             );
-            const rawBase =
-              params.credentials?.providerSpecificData?.baseUrl ||
-              this.config.baseUrl ||
-              DEFAULT_BASE_URL;
             const warmed = await globalWafStore.warmup(rawBase);
             if (warmed) {
               result = await super.execute(params);
               if (result?.response) {
-                globalWafStore.capture(result.response);
+                globalWafStore.capture(result.response, rawBase);
               }
             }
           }
@@ -507,7 +507,7 @@ export class AgentRouterExecutor extends DefaultExecutor {
       DEFAULT_BASE_URL;
 
     // Warmup WAF session cookies if store is empty
-    if (!globalWafStore.get()) {
+    if (!globalWafStore.get(rawBase)) {
       await globalWafStore.warmup(rawBase);
     }
 
@@ -686,7 +686,7 @@ export class AgentRouterExecutor extends DefaultExecutor {
     );
 
     if (response) {
-      globalWafStore.capture(response);
+      globalWafStore.capture(response, rawBase);
     }
 
     return {

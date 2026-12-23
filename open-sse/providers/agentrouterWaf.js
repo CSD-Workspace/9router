@@ -102,28 +102,32 @@ export function isWafBlock(statusCode, bodyText) {
  */
 export class WafCookieStore {
   constructor(defaultTarget = "https://agentrouter.org") {
-    this.cookies = [];
+    this.cookiesByOrigin = new Map();
     this.targetUrl = defaultTarget;
-    this.warmingPromise = null;
+    this.warmingPromises = new Map();
+  }
+
+  static originOf(url) {
+    try { return new URL(url).origin; } catch { return "https://agentrouter.org"; }
   }
 
   setTarget(url) {
     if (url) this.targetUrl = url;
   }
 
-  get() {
-    return this.cookies.join("; ");
+  get(originUrl = this.targetUrl) {
+    return (this.cookiesByOrigin.get(WafCookieStore.originOf(originUrl)) || []).join("; ");
   }
 
-  set(cookieArray) {
-    this.cookies = Array.isArray(cookieArray) ? [...cookieArray] : [];
+  set(cookieArray, originUrl = this.targetUrl) {
+    this.cookiesByOrigin.set(WafCookieStore.originOf(originUrl), Array.isArray(cookieArray) ? [...cookieArray] : []);
   }
 
   /**
    * Captures rotated WAF cookies from an HTTP response.
    * @param {Response} response
    */
-  capture(response) {
+  capture(response, originUrl = this.targetUrl) {
     if (!response?.headers) return;
     let setCookies = [];
 
@@ -136,7 +140,8 @@ export class WafCookieStore {
 
     const fresh = extractWafCookies(setCookies);
     if (fresh.length > 0) {
-      this.cookies = mergeWafCookies(this.cookies, fresh);
+      const origin = WafCookieStore.originOf(originUrl);
+      this.cookiesByOrigin.set(origin, mergeWafCookies(this.cookiesByOrigin.get(origin) || [], fresh));
     }
   }
 
@@ -147,9 +152,10 @@ export class WafCookieStore {
    * @returns {Promise<boolean>}
    */
   async warmup(originUrl = null) {
-    if (this.warmingPromise) return this.warmingPromise;
+    const origin = WafCookieStore.originOf(originUrl || this.targetUrl);
+    if (this.warmingPromises.has(origin)) return this.warmingPromises.get(origin);
 
-    this.warmingPromise = (async () => {
+    const warmingPromise = (async () => {
       const target = (originUrl || this.targetUrl || "https://agentrouter.org").replace(/\/v1.*$/, "/");
       const backoffs = [1000, 2000];
 
@@ -161,9 +167,9 @@ export class WafCookieStore {
             signal: AbortSignal.timeout(10000),
           });
 
-          this.capture(res);
+          this.capture(res, target);
 
-          if (this.cookies.length > 0) {
+          if (this.get(target)) {
             return true;
           }
         } catch {
@@ -175,12 +181,13 @@ export class WafCookieStore {
         }
       }
 
-      return this.cookies.length > 0;
+      return this.get(target).length > 0;
     })().finally(() => {
-      this.warmingPromise = null;
+      this.warmingPromises.delete(origin);
     });
 
-    return this.warmingPromise;
+    this.warmingPromises.set(origin, warmingPromise);
+    return warmingPromise;
   }
 }
 

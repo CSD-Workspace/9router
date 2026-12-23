@@ -202,6 +202,7 @@ export function getAgentRouterHeaders({
   apiKey = "",
   customHeaders = null,
   body = null,
+  baseUrl = null,
 }) {
   const effectiveProfile = profile || (isClaudeEndpoint ? "claude-code" : "opencode");
   const headers = {
@@ -229,7 +230,7 @@ export function getAgentRouterHeaders({
   }
 
   // Forward captured WAF challenge cookies (acw_tc, cdn_sec_tc, acw_sc__v2...)
-  const wafCookie = globalWafStore.get();
+  const wafCookie = globalWafStore.get(baseUrl || undefined);
   if (wafCookie && !headers["Cookie"] && !headers["cookie"]) {
     headers["Cookie"] = wafCookie;
   }

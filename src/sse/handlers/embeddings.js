@@ -15,7 +15,7 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
-import { lookupCustomHeaders, applyCaseInsensitiveHeaders } from "@/lib/providers/customHeaders.js";
+import { lookupCustomHeaders, applyCaseInsensitiveHeaders, sanitizeHeaderMap } from "@/lib/providers/customHeaders.js";
 
 function exactEmbeddingUsage(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.estimated === true) return null;
@@ -152,7 +152,7 @@ export async function handleEmbeddings(request) {
           try {
             const parsed = JSON.parse(customHeaderStr);
             if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-              applyCaseInsensitiveHeaders(effectiveOverrideHeaders, parsed);
+              applyCaseInsensitiveHeaders(effectiveOverrideHeaders, sanitizeHeaderMap(parsed));
             }
           } catch {}
         }

@@ -69,7 +69,7 @@ async function getInternalHeaders(model) {
   return headers;
 }
 
-export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:${process.env.PORT || UPDATER_CONFIG.appPort}`, customHeaders = null) {
+export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:${process.env.PORT || UPDATER_CONFIG.appPort}`, customHeaders = null, connectionId = null) {
   // Chat strips the context marker before enforcing key access.
   const accessModel = kind === "llm" ? stripModelContextMarker(model).model : model;
   let effectiveUserHeaders = customHeaders || {};
@@ -81,6 +81,7 @@ export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:$
       const providerPart = String(model).split("/")[0];
       effectiveUserHeaders = lookupCustomHeaders(overrides, {
         provider: providerPart,
+        connectionId,
         model,
         providerNodes: nodes,
         presets: settings?.customHeaderPresets,

@@ -12,7 +12,7 @@ import { getSettings, getProviderNodes } from "@/lib/localDb";
 import { getCombos } from "@/lib/db/index.js";
 import { getModelInfo, getComboModels } from "../services/model.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
-import { lookupCustomHeaders, applyCaseInsensitiveHeaders } from "@/lib/providers/customHeaders.js";
+import { lookupCustomHeaders, applyCaseInsensitiveHeaders, sanitizeHeaderMap } from "@/lib/providers/customHeaders.js";
 import { DEFAULT_HEADROOM_URL } from "@/lib/headroom/detect";
 import { getTransform as getPxpipeTransform } from "@/lib/pxpipe/loader.js";
 import { appendPxpipeEvent } from "@/lib/pxpipe/events.js";
@@ -354,7 +354,7 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
         try {
           const parsed = JSON.parse(customHeaderStr);
           if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-            applyCaseInsensitiveHeaders(effectiveOverrideHeaders, parsed);
+            applyCaseInsensitiveHeaders(effectiveOverrideHeaders, sanitizeHeaderMap(parsed));
           }
         } catch {}
       }
