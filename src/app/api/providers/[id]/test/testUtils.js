@@ -589,6 +589,8 @@ export async function getProviderUserHeaders(connection, options = {}) {
       connectionId: connection.id,
       provider: connection.provider,
       providerNodes: nodes,
+      presets: settings?.customHeaderPresets,
+      presetLinks: settings?.providerPresetLinks,
     });
   } catch {}
   const explicit = options.customHeaders || {};

@@ -49,6 +49,8 @@ export async function POST(request, { params }) {
       provider: providerId,
       connectionId: id,
       providerNodes: nodes,
+      presets: settings?.customHeaderPresets,
+      presetLinks: settings?.providerPresetLinks,
     });
 
     // Warm up with first model to trigger token refresh (if needed) before parallel calls.

@@ -344,6 +344,8 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
         model: modelStr,
         connectionId: credentials?.connectionId,
         providerNodes,
+        presets: chatSettings.customHeaderPresets,
+        presetLinks: chatSettings.providerPresetLinks,
       });
 
       let effectiveOverrideHeaders = { ...baseHeaders };

@@ -71,6 +71,10 @@ const DEFAULT_SETTINGS = {
   pxpipeTimeoutMs: 15000,
   // Per-provider user header overrides applied at dispatch: { [providerId]: { headers: {..} } }
   providerOverrides: {},
+  // Custom Headers Presets: [{ id, name, description, tool, enabled, upstreamVersion, headers:[{key,value}], ... }]
+  customHeaderPresets: null,
+  // Provider preset link: { [providerKey]: presetId }
+  providerPresetLinks: {},
 };
 
 async function readRaw() {

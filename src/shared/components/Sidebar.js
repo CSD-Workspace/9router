@@ -33,6 +33,7 @@ const navItems = [
 const debugItems = [
   { href: "/dashboard/console-log", label: "Console Log", icon: "terminal" },
   { href: "/dashboard/request-logs", label: "Request Logs", icon: "list_alt" },
+  { href: "/dashboard/header-presets", label: "Custom Headers Presets", icon: "tune" },
   { href: "/dashboard/translator", label: "Translator", icon: "translate" },
 ];
 
@@ -302,26 +303,6 @@ export default function Sidebar({ onClose }) {
                 </Link>
               ) : null;
             })}
-
-            {/* Remote */}
-            <a
-              href="https://9remote.cc"
-              target="_blank"
-              rel="noreferrer"
-              onClick={onClose}
-              className={cn(
-                "lg-nav-item flex items-center gap-3 px-3 py-1.5 rounded-full transition-all group w-full",
-                "text-text-muted hover:text-text-main"
-              )}
-            >
-              <span className="material-symbols-outlined text-[12px] group-hover:text-primary transition-colors">
-                computer
-              </span>
-              <span className="text-[13px] font-medium">9Remote</span>
-              <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-[3px] bg-orange-500/15 text-orange-700 dark:text-orange-300">
-                HOT
-              </span>
-            </a>
 
             {/*
             {/ 9English /}

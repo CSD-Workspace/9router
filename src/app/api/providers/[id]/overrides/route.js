@@ -4,6 +4,17 @@ import { PROVIDERS } from "open-sse/config/providers.js";
 import { resolveProviderAlias } from "open-sse/services/model.js";
 import { getCompatibleDefaultHeaders } from "open-sse/providers/compatibleHeaders.js";
 
+async function hasLinkedPreset(canonical) {
+  const settings = await getSettings();
+  const links = settings.providerPresetLinks || {};
+  const linkedId = links[canonical];
+  if (!linkedId) return false;
+  const preset = Array.isArray(settings.customHeaderPresets)
+    ? settings.customHeaderPresets.find((p) => p.id === linkedId)
+    : null;
+  return Boolean(preset && preset.enabled !== false);
+}
+
 export const dynamic = "force-dynamic";
 
 // Validation at the trust boundary — the UI also validates, but this is the gate.
@@ -97,6 +108,9 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const canonical = resolveProviderAlias(id);
+    if (await hasLinkedPreset(canonical)) {
+      return NextResponse.json({ error: "Unlink the preset before editing provider headers" }, { status: 409 });
+    }
     const body = await request.json().catch(() => ({}));
     const { override, error } = normalizeOverride(body);
     if (error) {

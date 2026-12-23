@@ -176,6 +176,13 @@ const getPageInfo = (pathname) => {
       icon: "monitor",
       breadcrumbs: [],
     };
+  if (pathname.includes("/header-presets"))
+    return {
+      title: "Custom Headers Presets",
+      description: "Manage reusable header presets and simulated upstream versions",
+      icon: "tune",
+      breadcrumbs: [],
+    };
   if (pathname.includes("/request-logs"))
     return {
       title: "Request Logs",

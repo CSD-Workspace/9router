@@ -19,10 +19,13 @@ export { applyCaseInsensitiveHeaders };
  * @param {string} [options.model]
  * @param {string} [options.connectionId]
  * @param {Array} [options.providerNodes]
- * @returns {object} Merged custom headers
+ * @param {Array} [options.presets] - settings.customHeaderPresets
+ * @param {object} [options.presetLinks] - settings.providerPresetLinks
+ * @returns {object} Merged custom headers (preset headers first, provider override headers win)
  */
-export function lookupCustomHeaders(overridesMap, { provider, model, connectionId, providerNodes = [] } = {}) {
-  if (!overridesMap || typeof overridesMap !== "object") return {};
+export function lookupCustomHeaders(overridesMap, { provider, model, connectionId, providerNodes = [], presets = [], presetLinks = {} } = {}) {
+  const map = overridesMap && typeof overridesMap === "object" ? overridesMap : {};
+  const result = {};
 
   const candidateKeys = new Set();
   if (connectionId) candidateKeys.add(String(connectionId).toLowerCase());
@@ -67,14 +70,30 @@ export function lookupCustomHeaders(overridesMap, { provider, model, connectionI
     }
   }
 
-  // Collect headers from overridesMap where lowercase key matches any candidate
-  const result = {};
-  for (const [key, entry] of Object.entries(overridesMap)) {
+  // 1) Provider custom override headers
+  for (const [key, entry] of Object.entries(map)) {
     if (!entry || typeof entry !== "object") continue;
     const lowerKey = key.toLowerCase();
     if (candidateKeys.has(lowerKey)) {
       if (entry.headers && typeof entry.headers === "object") {
         applyCaseInsensitiveHeaders(result, entry.headers);
+      }
+    }
+  }
+
+  // 2) Linked enabled preset headers win on conflict with provider overrides.
+  // Provider headers not managed by the preset are kept.
+  if (Array.isArray(presets) && presets.length > 0 && presetLinks && typeof presetLinks === "object") {
+    const linkedIds = new Set();
+    for (const [linkKey, presetId] of Object.entries(presetLinks)) {
+      if (presetId && candidateKeys.has(String(linkKey).toLowerCase())) linkedIds.add(presetId);
+    }
+    for (const preset of presets) {
+      if (!preset || preset.enabled === false || !linkedIds.has(preset.id)) continue;
+      const rows = Array.isArray(preset.headers) ? preset.headers : [];
+      for (const row of rows) {
+        if (!row || !row.key) continue;
+        applyCaseInsensitiveHeaders(result, { [String(row.key).trim()]: row.value == null ? "" : String(row.value) });
       }
     }
   }

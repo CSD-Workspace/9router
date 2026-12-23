@@ -142,6 +142,8 @@ export async function handleEmbeddings(request) {
           model: modelStr,
           connectionId: credentials?.connectionId,
           providerNodes,
+          presets: settings.customHeaderPresets,
+          presetLinks: settings.providerPresetLinks,
         });
 
         let effectiveOverrideHeaders = { ...baseHeaders };

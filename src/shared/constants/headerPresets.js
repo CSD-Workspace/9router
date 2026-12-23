@@ -7,7 +7,7 @@ export const HEADER_PRESETS = [
   {
     id: "claude-code",
     name: "Claude Code CLI",
-    description: "Spoof Claude Code CLI (User-Agent, X-App, Anthropic headers)",
+    description: "Spoof Claude Code CLI",
     headers: {
       "User-Agent": "claude-cli/2.1.337 (external, sdk-cli)",
       "X-App": "cli",

@@ -83,6 +83,8 @@ export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:$
         provider: providerPart,
         model,
         providerNodes: nodes,
+        presets: settings?.customHeaderPresets,
+        presetLinks: settings?.providerPresetLinks,
       });
     } catch {}
   }
