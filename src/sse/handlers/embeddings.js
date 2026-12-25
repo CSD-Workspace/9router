@@ -15,7 +15,7 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { saveRequestUsage } from "@/lib/usageDb.js";
-import { lookupCustomHeaders, applyCaseInsensitiveHeaders, sanitizeHeaderMap } from "@/lib/providers/customHeaders.js";
+import { resolveCustomHeaderState } from "@/lib/providers/customHeaders.js";
 
 function exactEmbeddingUsage(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.estimated === true) return null;
@@ -129,37 +129,31 @@ export async function handleEmbeddings(request) {
     const refreshedCredentials = await checkAndRefreshToken(provider, credentials);
 
     const providerNodes = await getProviderNodes().catch(() => []);
+    const explicitHeaderStr = request?.headers?.get?.("x-9r-custom-headers");
+    let explicitHeaders = null;
+    if (explicitHeaderStr) {
+      try {
+        const parsed = JSON.parse(explicitHeaderStr);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) explicitHeaders = parsed;
+      } catch {}
+    }
+    const stateForEmbeddings = resolveCustomHeaderState({
+      overridesMap: settings.providerOverrides || {},
+      explicitHeaders,
+      provider,
+      model: modelStr,
+      connectionId: credentials?.connectionId,
+      providerNodes,
+      presets: settings.customHeaderPresets,
+      presetLinks: settings.providerPresetLinks,
+    });
 
     const result = await handleEmbeddingsCore({
       body: { ...body, model: `${provider}/${model}` },
       modelInfo: { provider, model },
       credentials: refreshedCredentials,
       log,
-      providerOverrides: (() => {
-        const overridesMap = settings.providerOverrides || {};
-        const baseHeaders = lookupCustomHeaders(overridesMap, {
-          provider,
-          model: modelStr,
-          connectionId: credentials?.connectionId,
-          providerNodes,
-          presets: settings.customHeaderPresets,
-          presetLinks: settings.providerPresetLinks,
-        });
-
-        let effectiveOverrideHeaders = { ...baseHeaders };
-        const customHeaderStr = request?.headers?.get?.("x-9r-custom-headers");
-        if (customHeaderStr) {
-          try {
-            const parsed = JSON.parse(customHeaderStr);
-            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-              applyCaseInsensitiveHeaders(effectiveOverrideHeaders, sanitizeHeaderMap(parsed));
-            }
-          } catch {}
-        }
-        return {
-          headers: effectiveOverrideHeaders,
-        };
-      })(),
+      providerOverrides: stateForEmbeddings,
       onCredentialsRefreshed: async (newCreds) => {
         await updateProviderCredentials(credentials.connectionId, {
           ...newCreds,

@@ -12,6 +12,7 @@ import { initState } from "../translator/index.js";
 import { parseSSELine, formatSSE } from "../utils/streamHelpers.js";
 import { SSE_DONE } from "../utils/sseConstants.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
+import { applyCaseInsensitiveHeaders } from "../providers/compatibleHeaders.js";
 import { reconstructStream } from "../services/emptyFailover.js";
 
 const DEFAULT_BASE_URL = "https://agentrouter.org/v1";
@@ -651,6 +652,7 @@ export class AgentRouterExecutor extends DefaultExecutor {
     signal,
     log,
     proxyOptions = null,
+    providerOverrides = null,
   }) {
     const rawBase =
       credentials?.providerSpecificData?.baseUrl ||
@@ -671,6 +673,9 @@ export class AgentRouterExecutor extends DefaultExecutor {
       model,
       transformedBody,
     );
+    if (providerOverrides?.headers) {
+      applyCaseInsensitiveHeaders(headers, providerOverrides.headers);
+    }
 
     log?.debug?.("AGENTROUTER", `Sending escalated request to ${url}`);
 

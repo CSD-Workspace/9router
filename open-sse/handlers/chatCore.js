@@ -62,6 +62,27 @@ export async function handleChatCore({ body, modelInfo, credentials, accountChan
     || clientRawRequest?.requestId
     || (baseReqId ? `${baseReqId}-${Math.random().toString(36).slice(2, 7)}` : `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`);
 
+  // A linked preset replaces every client header before any gateway logic reads it:
+  // tool detection, bypass, session identity, accept preference and request logging
+  // all see the preset identity, never the original client's headers.
+  if (providerOverrides?.linkedPreset && providerOverrides?.presetHeaders) {
+    const presetRaw = {};
+    for (const [key, value] of Object.entries(providerOverrides.presetHeaders)) {
+      const lower = key.toLowerCase();
+      if (lower.startsWith("x-9r-") || lower === "content-type" || lower === "content-length") continue;
+      presetRaw[lower] = String(value);
+    }
+    const previousRequestId = clientRawRequest?.headers?.["x-request-id"] || clientRawRequest?.headers?.["x-client-request-id"];
+    if (previousRequestId) presetRaw["x-request-id"] = String(previousRequestId);
+    clientRawRequest = {
+      ...(clientRawRequest || {}),
+      endpoint: clientRawRequest?.endpoint || "",
+      body: clientRawRequest?.body || body,
+      requestId,
+      headers: presetRaw,
+    };
+  }
+
   let cleanedUp = false;
   let pending = null;
   const cleanup = (isError = false) => {
@@ -110,8 +131,12 @@ export async function handleChatCore({ body, modelInfo, credentials, accountChan
 
   const sourceFormat = sourceFormatOverride || detectFormat(body);
 
-  // Check for bypass patterns (warmup, skip, cc naming)
-  const bypassResponse = handleBypassRequest(body, model, userAgent, ccFilterNaming);
+  // Check for bypass patterns (warmup, skip, cc naming). When a linked preset is
+  // active, the preset UA is the effective client identity, not the caller's UA.
+  const effectiveUserAgent = providerOverrides?.linkedPreset && providerOverrides?.presetHeaders
+    ? (Object.entries(providerOverrides.presetHeaders).find(([k]) => k.toLowerCase() === "user-agent")?.[1] || "")
+    : userAgent;
+  const bypassResponse = handleBypassRequest(body, model, effectiveUserAgent, ccFilterNaming);
   if (bypassResponse) return bypassResponse;
 
   doRegister();
@@ -213,7 +238,8 @@ export async function handleChatCore({ body, modelInfo, credentials, accountChan
   const clientTool = detectClientTool(clientRawRequest?.headers || {}, body);
   const passthrough = isNativePassthrough(clientTool, provider);
 
-  // Expose raw client headers to translators/executors for session-id resolution
+  // Expose raw client headers to translators/executors for session-id resolution.
+  // A linked preset replaces every client header, including session/detection headers.
   if (credentials) credentials.rawHeaders = clientRawRequest?.headers || {};
 
   // Auto-strip media blocks the model can't read (vision/audio/pdf) before translation.

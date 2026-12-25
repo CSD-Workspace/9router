@@ -7,7 +7,7 @@ import { unwrapClineEnvelope } from "open-sse/shared/clineEnvelope.js";
 import { UPDATER_CONFIG } from "@/shared/constants/config";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { resolveProviderAlias } from "open-sse/services/model.js";
-import { lookupCustomHeaders, applyCaseInsensitiveHeaders } from "@/lib/providers/customHeaders.js";
+import { resolveCustomHeaderState, applyCaseInsensitiveHeaders } from "@/lib/providers/customHeaders.js";
 
 const CLI_TOKEN_SALT = "9r-cli-auth";
 
@@ -73,22 +73,28 @@ export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:$
   // Chat strips the context marker before enforcing key access.
   const accessModel = kind === "llm" ? stripModelContextMarker(model).model : model;
   let effectiveUserHeaders = customHeaders || {};
-  if (!customHeaders || Object.keys(customHeaders).length === 0) {
-    try {
-      const settings = await getSettings();
-      const overrides = settings?.providerOverrides || {};
-      const nodes = await getProviderNodes().catch(() => []);
-      const providerPart = String(model).split("/")[0];
-      effectiveUserHeaders = lookupCustomHeaders(overrides, {
-        provider: providerPart,
-        connectionId,
-        model,
-        providerNodes: nodes,
-        presets: settings?.customHeaderPresets,
-        presetLinks: settings?.providerPresetLinks,
-      });
-    } catch {}
-  }
+  try {
+    const settings = await getSettings();
+    const overrides = settings?.providerOverrides || {};
+    const nodes = await getProviderNodes().catch(() => []);
+    const providerPart = String(model).split("/")[0];
+    const hasExplicit = customHeaders && Object.keys(customHeaders).length > 0;
+    // Linked preset always wins (it replaces client/test headers); otherwise keep
+    // stored overrides and layer explicit test headers when provided.
+    const state = resolveCustomHeaderState({
+      overridesMap: overrides,
+      explicitHeaders: hasExplicit ? customHeaders : null,
+      provider: providerPart,
+      connectionId,
+      model,
+      providerNodes: nodes,
+      presets: settings?.customHeaderPresets,
+      presetLinks: settings?.providerPresetLinks,
+    });
+    if (state.linkedPreset) effectiveUserHeaders = state.presetHeaders;
+    else if (hasExplicit) effectiveUserHeaders = customHeaders;
+    else effectiveUserHeaders = state.headers;
+  } catch {}
 
   const baseHeaders = await getInternalHeaders(accessModel);
   const headers = { ...baseHeaders };

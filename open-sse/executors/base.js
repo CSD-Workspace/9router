@@ -99,6 +99,15 @@ export class BaseExecutor {
   }
 
   async execute({ model, body, stream, credentials, signal, log, proxyOptions = null, providerOverrides = null, directFetch = null }) {
+    if (providerOverrides?.linkedPreset && providerOverrides?.presetHeaders) {
+      const presetRaw = {};
+      for (const [key, value] of Object.entries(providerOverrides.presetHeaders)) {
+        const lower = key.toLowerCase();
+        if (lower.startsWith("x-9r-") || lower === "content-type" || lower === "content-length") continue;
+        presetRaw[lower] = String(value);
+      }
+      credentials = { ...(credentials || {}), rawHeaders: presetRaw };
+    }
     const fallbackCount = this.getFallbackCount();
     let lastError = null;
     let lastStatus = 0;

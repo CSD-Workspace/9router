@@ -56,3 +56,51 @@ describe("custom header preset resolution", () => {
     })).toEqual({ "X-Safe": "ok" });
   });
 });
+
+describe("linked preset replaces client headers", () => {
+  it("lookupLinkedPresetHeaders returns preset headers and ignores disabled presets", async () => {
+    const { lookupLinkedPresetHeaders } = await import("@/lib/providers/customHeaders.js");
+    const presets = [
+      { id: "p", enabled: true, headers: [{ key: "User-Agent", value: "PresetUA/1" }, { key: "X-Preset", value: "yes" }] },
+      { id: "off", enabled: false, headers: [{ key: "X-Off", value: "no" }] },
+    ];
+    expect(lookupLinkedPresetHeaders({ provider: "openai", presets, presetLinks: { openai: "p" } })).toEqual({
+      "User-Agent": "PresetUA/1",
+      "X-Preset": "yes",
+    });
+    expect(lookupLinkedPresetHeaders({ provider: "openai", presets, presetLinks: { openai: "off" } })).toBeNull();
+    expect(lookupLinkedPresetHeaders({ provider: "anthropic", presets, presetLinks: { openai: "p" } })).toBeNull();
+  });
+
+  it("resolveCustomHeaderState ignores explicit client headers when a preset is linked", async () => {
+    const { resolveCustomHeaderState } = await import("@/lib/providers/customHeaders.js");
+    const presets = [{ id: "p", enabled: true, headers: [{ key: "User-Agent", value: "PresetUA/1" }, { key: "X-Preset", value: "yes" }] }];
+    const linked = resolveCustomHeaderState({
+      overridesMap: { openai: { headers: { "X-Override": "1", "User-Agent": "override" } } },
+      explicitHeaders: { "X-Client": "leak" },
+      provider: "openai",
+      presets,
+      presetLinks: { openai: "p" },
+    });
+    expect(linked.linkedPreset).toBe(true);
+    expect(linked.presetHeaders).toEqual({ "User-Agent": "PresetUA/1", "X-Preset": "yes" });
+    expect(linked.headers["User-Agent"]).toBe("PresetUA/1");
+    expect(linked.headers["X-Client"]).toBeUndefined();
+    expect(linked.headers["X-Override"]).toBe("1");
+
+    const unlinked = resolveCustomHeaderState({
+      overridesMap: {},
+      explicitHeaders: { "X-Client": "keep" },
+      provider: "openai",
+      presets,
+      presetLinks: {},
+    });
+    expect(unlinked.linkedPreset).toBe(false);
+    expect(unlinked.headers["X-Client"]).toBe("keep");
+  });
+
+  it("toLowercaseHeaderMap strips gateway control headers", async () => {
+    const { toLowercaseHeaderMap } = await import("@/lib/providers/customHeaders.js");
+    expect(toLowercaseHeaderMap({ "User-Agent": "X", "X-9r-Cli-Token": "secret" })).toEqual({ "user-agent": "X" });
+  });
+});

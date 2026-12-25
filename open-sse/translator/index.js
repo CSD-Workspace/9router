@@ -14,6 +14,7 @@ import opencode from "../providers/registry/opencode.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { ROLE, GEMINI_ROLE } from "./schema/roles.js";
 import { RESPONSES_NAMESPACES } from "./schema/blocks.js";
+import { normalizeResponsesInput } from "./formats/responsesApi.js";
 
 // Registry for translators. Lazy-init guards against circular-import order:
 // translator modules call register() (side-effect) before this module's body runs.
@@ -110,6 +111,23 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
   };
 
   let responsesTools;
+  // Some Responses gateways reject a bare string `input` even though the API
+  // accepts it. Normalize it to the canonical message-item array on the
+  // same-format path (translated paths already pass through this helper).
+  if (sourceFormat === FORMATS.OPENAI_RESPONSES && targetFormat === FORMATS.OPENAI_RESPONSES) {
+    if (result?.input !== undefined) {
+      const normalizedInput = normalizeResponsesInput(result.input);
+      if (normalizedInput && normalizedInput !== result.input) {
+        result = { ...result, input: normalizedInput };
+      }
+    }
+    // Responses gateways require stream=true on the wire; a same-format request
+    // that omitted it was previously forwarded without the flag.
+    if (result && result.stream !== true) {
+      result = { ...result, stream: true };
+    }
+  }
+
   // If same format, skip translation steps
   if (sourceFormat !== targetFormat) {
     // Direct route: if a translator is registered for this exact source:target

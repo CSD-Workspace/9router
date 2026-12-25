@@ -4,7 +4,7 @@ import { testProxyUrl } from "@/lib/network/proxyTest";
 import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider, AI_PROVIDERS } from "@/shared/constants/providers";
 import { resolveProviderAlias } from "open-sse/services/model.js";
 import { getCompatibleDefaultHeaders } from "open-sse/providers/compatibleHeaders.js";
-import { lookupCustomHeaders, applyCaseInsensitiveHeaders } from "@/lib/providers/customHeaders.js";
+import { resolveCustomHeaderState, applyCaseInsensitiveHeaders } from "@/lib/providers/customHeaders.js";
 import { getDefaultModel } from "open-sse/config/providerModels.js";
 import { probeDesearchApiKey } from "open-sse/services/desearch.js";
 import { ANTIGRAVITY_IDE_USER_AGENT } from "open-sse/providers/shared.js";
@@ -580,21 +580,23 @@ async function fetchWithConnectionProxy(url, options = {}, effectiveProxy = null
 }
 
 export async function getProviderUserHeaders(connection, options = {}) {
-  let stored = {};
+  const explicit = options.customHeaders || {};
   try {
     const settings = await getSettings().catch(() => ({}));
     const overrides = settings?.providerOverrides || {};
     const nodes = await getProviderNodes().catch(() => []);
-    stored = lookupCustomHeaders(overrides, {
+    const state = resolveCustomHeaderState({
+      overridesMap: overrides,
+      explicitHeaders: Object.keys(explicit).length ? explicit : null,
       connectionId: connection.id,
       provider: connection.provider,
       providerNodes: nodes,
       presets: settings?.customHeaderPresets,
       presetLinks: settings?.providerPresetLinks,
     });
+    return state.linkedPreset ? state.presetHeaders : state.headers;
   } catch {}
-  const explicit = options.customHeaders || {};
-  return applyCaseInsensitiveHeaders({ ...stored }, explicit);
+  return applyCaseInsensitiveHeaders({}, explicit);
 }
 
 async function testApiKeyConnection(connection, rawEffectiveProxy = null, userHeaders = null) {

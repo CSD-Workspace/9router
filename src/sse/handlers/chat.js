@@ -12,7 +12,7 @@ import { getSettings, getProviderNodes } from "@/lib/localDb";
 import { getCombos } from "@/lib/db/index.js";
 import { getModelInfo, getComboModels } from "../services/model.js";
 import { handleChatCore } from "open-sse/handlers/chatCore.js";
-import { lookupCustomHeaders, applyCaseInsensitiveHeaders, sanitizeHeaderMap } from "@/lib/providers/customHeaders.js";
+import { lookupLinkedPresetHeaders, resolveCustomHeaderState, toLowercaseHeaderMap, buildPresetRequestHeaders } from "@/lib/providers/customHeaders.js";
 import { DEFAULT_HEADROOM_URL } from "@/lib/headroom/detect";
 import { getTransform as getPxpipeTransform } from "@/lib/pxpipe/loader.js";
 import { appendPxpipeEvent } from "@/lib/pxpipe/events.js";
@@ -147,12 +147,36 @@ export async function handleChat(request, clientRawRequest = null) {
     body.model = modelStr;
   }
 
-  // Bypass naming/warmup requests before combo rotation to avoid wasting rotation slots
-  const userAgent = request?.headers?.get("user-agent") || "";
-  const bypassResponse = handleBypassRequest(body, modelStr, userAgent, !!settings.ccFilterNaming);
-  if (bypassResponse) return bypassResponse.response || bypassResponse;
+  // A linked enabled preset replaces every client header for this provider/model,
+  // including the headers used for tool detection, bypass and session identity.
+  const earlyPreset = lookupLinkedPresetHeaders({
+    model: modelStr,
+    presets: settings.customHeaderPresets,
+    presetLinks: settings.providerPresetLinks,
+  });
+  if (earlyPreset) {
+    clientRawRequest = { ...clientRawRequest, headers: toLowercaseHeaderMap(earlyPreset) };
+  }
+  const requestForHeaders = earlyPreset
+    ? new Request(request.url, { method: request.method, headers: buildPresetRequestHeaders(earlyPreset, request) })
+    : request;
 
-  const context = { clientRawRequest, request, apiKey, settings, keyAccess, sessionId };
+  // Bypass naming/warmup requests before combo rotation to avoid wasting rotation slots.
+  // When any preset is linked, chatCore performs the same check with the effective
+  // UA after resolving the provider/connection, so client UA never triggers bypass.
+  const hasPresetLinks = Object.keys(settings.providerPresetLinks || {}).length > 0;
+  const userAgent = earlyPreset
+    ? (Object.entries(earlyPreset).find(([k]) => k.toLowerCase() === "user-agent")?.[1] || "")
+    : (request?.headers?.get("user-agent") || "");
+  if (!earlyPreset && !hasPresetLinks) {
+    const bypassResponse = handleBypassRequest(body, modelStr, userAgent, !!settings.ccFilterNaming);
+    if (bypassResponse) return bypassResponse.response || bypassResponse;
+  }
+
+  const effectiveSession = earlyPreset
+    ? resolveSessionIdentity({ headers: clientRawRequest?.headers, body })
+    : session;
+  const context = { clientRawRequest, request: requestForHeaders, apiKey, settings, keyAccess, sessionId: effectiveSession?.sessionId || null };
   const comboModels = await getComboModels(modelStr);
   if (comboModels) return handleChatCombo(body, modelStr, comboModels, context);
 
@@ -336,36 +360,53 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
     const providerNodes = await getProviderNodes().catch(() => []);
     const providerThinking = (chatSettings.providerThinking || {})[provider] || null;
 
-    // Per-provider user overrides (custom headers / connect timeout) from settings
-    const providerOverrides = (() => {
-      const overridesMap = chatSettings.providerOverrides || {};
-      const baseHeaders = lookupCustomHeaders(overridesMap, {
-        provider,
-        model: modelStr,
-        connectionId: credentials?.connectionId,
-        providerNodes,
-        presets: chatSettings.customHeaderPresets,
-        presetLinks: chatSettings.providerPresetLinks,
-      });
-
-      let effectiveOverrideHeaders = { ...baseHeaders };
+    // Per-provider user overrides (custom headers / connect timeout) from settings.
+    // Resolve the linked preset first: when present, every client header is replaced.
+    const linkedPresetHeaders = lookupLinkedPresetHeaders({
+      provider,
+      model: modelStr,
+      connectionId: credentials?.connectionId,
+      providerNodes,
+      presets: chatSettings.customHeaderPresets,
+      presetLinks: chatSettings.providerPresetLinks,
+    });
+    const explicitHeaders = linkedPresetHeaders ? null : (() => {
       const customHeaderStr = request?.headers?.get?.("x-9r-custom-headers");
-      if (customHeaderStr) {
-        try {
-          const parsed = JSON.parse(customHeaderStr);
-          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-            applyCaseInsensitiveHeaders(effectiveOverrideHeaders, sanitizeHeaderMap(parsed));
-          }
-        } catch {}
+      if (!customHeaderStr) return null;
+      try {
+        const parsed = JSON.parse(customHeaderStr);
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+      } catch {
+        return null;
       }
-      return {
-        headers: effectiveOverrideHeaders,
-      };
     })();
+    const headerState = resolveCustomHeaderState({
+      overridesMap: chatSettings.providerOverrides || {},
+      explicitHeaders,
+      provider,
+      model: modelStr,
+      connectionId: credentials?.connectionId,
+      providerNodes,
+      presets: chatSettings.customHeaderPresets,
+      presetLinks: chatSettings.providerPresetLinks,
+    });
+    const providerOverrides = {
+      headers: headerState.headers,
+      linkedPreset: headerState.linkedPreset,
+      presetHeaders: headerState.presetHeaders,
+    };
+    const attemptClientRawRequest = headerState.linkedPreset
+      ? { ...clientRawRequest, headers: toLowercaseHeaderMap(headerState.presetHeaders) }
+      : clientRawRequest;
+    const attemptRequest = headerState.linkedPreset
+      ? new Request(request.url, { method: request.method, headers: buildPresetRequestHeaders(headerState.presetHeaders, request) })
+      : request;
 
-    // Custom headers override user-agent if provided
-    const customUa = Object.entries(providerOverrides.headers || {}).find(([k]) => k.toLowerCase() === "user-agent")?.[1];
-    const effectiveUserAgent = customUa || userAgent;
+    // Custom headers override user-agent if provided; a linked preset owns the client UA.
+    const customUa = Object.entries(headerState.headers || {}).find(([k]) => k.toLowerCase() === "user-agent")?.[1];
+    const effectiveUserAgent = headerState.linkedPreset
+      ? (Object.entries(headerState.presetHeaders || {}).find(([k]) => k.toLowerCase() === "user-agent")?.[1] || customUa || "")
+      : (customUa || userAgent);
 
     const result = await handleChatCore({
       body: { ...body, model: `${provider}/${model}` },
@@ -373,7 +414,7 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
       accountChanged: excludeConnectionIds.size > 0,
       credentials: refreshedCredentials,
       log,
-      clientRawRequest,
+      clientRawRequest: attemptClientRawRequest,
       connectionId: credentials.connectionId,
       userAgent: effectiveUserAgent,
       apiKey,
@@ -400,7 +441,7 @@ async function handleSingleModelChat(body, modelStr, context, requestedModel = n
       providerThinking,
       providerOverrides,
       // Detect source format by endpoint + body
-      sourceFormatOverride: request?.url ? detectFormatByEndpoint(new URL(request.url).pathname, body) : null,
+      sourceFormatOverride: attemptRequest?.url ? detectFormatByEndpoint(new URL(attemptRequest.url).pathname, body) : null,
       onCredentialsRefreshed: async (newCreds) => {
         await updateProviderCredentials(credentials.connectionId, {
           ...newCreds,

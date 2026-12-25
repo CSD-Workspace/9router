@@ -27,13 +27,23 @@ const CODEX_SOURCE_TO_TARGET = {
  */
 function buildTransformStream({ provider, sourceFormat, targetFormat, userAgent, reqLogger, toolNameMap, customToolNames, model, connectionId, body, onStreamComplete, onTerminal, apiKey, credentials, requestId }) {
   const isDroidCLI = userAgent?.toLowerCase().includes("droid") || userAgent?.toLowerCase().includes("codex-cli");
-  // Responses-API providers (e.g. codex) emit Responses SSE → translate into client format
-  const isResponsesProvider = PROVIDERS[provider]?.format === FORMATS.OPENAI_RESPONSES;
+  // Responses-API providers (e.g. codex, openai-compatible-responses) emit
+  // Responses SSE. The translate stream understands those events, extracts
+  // usage from response.completed and preserves `event:` framing; the generic
+  // passthrough stream only understands Chat Completions chunks.
+  const isResponsesProvider =
+    PROVIDERS[provider]?.format === FORMATS.OPENAI_RESPONSES ||
+    targetFormat === FORMATS.OPENAI_RESPONSES;
   const needsCodexTranslation = isResponsesProvider && targetFormat === FORMATS.OPENAI_RESPONSES && !isDroidCLI;
+  const responsesSameFormat = sourceFormat === FORMATS.OPENAI_RESPONSES && targetFormat === FORMATS.OPENAI_RESPONSES;
 
   if (needsCodexTranslation) {
     const codexTarget = CODEX_SOURCE_TO_TARGET[sourceFormat] || FORMATS.OPENAI;
     return createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, codexTarget, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, customToolNames, credentials, onTerminal, requestId);
+  }
+
+  if (responsesSameFormat) {
+    return createSSETransformStreamWithLogger(FORMATS.OPENAI_RESPONSES, FORMATS.OPENAI_RESPONSES, provider, reqLogger, toolNameMap, model, connectionId, body, onStreamComplete, apiKey, customToolNames, credentials, onTerminal, requestId);
   }
 
   if (needsTranslation(targetFormat, sourceFormat)) {

@@ -4,7 +4,7 @@ import { getProviderModels, PROVIDER_ID_TO_ALIAS } from "open-sse/config/provide
 import { isOpenAICompatibleProvider, isAnthropicCompatibleProvider } from "@/shared/constants/providers";
 import { UPDATER_CONFIG } from "@/shared/constants/config";
 import { pingModelByKind } from "@/app/api/models/test/ping";
-import { lookupCustomHeaders } from "@/lib/providers/customHeaders.js";
+import { resolveCustomHeaderState } from "@/lib/providers/customHeaders.js";
 
 /**
  * POST /api/providers/[id]/test-models
@@ -45,13 +45,15 @@ export async function POST(request, { params }) {
     const settings = await getSettings().catch(() => ({}));
     const overrides = settings?.providerOverrides || {};
     const nodes = await getProviderNodes().catch(() => []);
-    const providerUserHeaders = lookupCustomHeaders(overrides, {
+    const headerState = resolveCustomHeaderState({
+      overridesMap: overrides,
       provider: providerId,
       connectionId: id,
       providerNodes: nodes,
       presets: settings?.customHeaderPresets,
       presetLinks: settings?.providerPresetLinks,
     });
+    const providerUserHeaders = headerState.linkedPreset ? headerState.presetHeaders : headerState.headers;
 
     // Warm up with first model to trigger token refresh (if needed) before parallel calls.
     // This prevents race condition where multiple requests concurrently refresh the same token.
