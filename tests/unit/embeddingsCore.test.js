@@ -836,3 +836,25 @@ describe("handleEmbeddingsCore — input_type", () => {
     expect("input_type" in sentBody()).toBe(false);
   });
 });
+
+describe("handleEmbeddingsCore — custom header overrides", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("merges provider overrides case-insensitively instead of duplicating header casing", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(makeProviderResponse(VALID_EMBEDDING_RESPONSE));
+
+    await handleEmbeddingsCore(makeOptions({
+      providerOverrides: { headers: { "user-agent": "custom-ua" } },
+    }));
+
+    const sentHeaders = vi.mocked(fetch).mock.calls[0][1].headers;
+    const uaKeys = Object.keys(sentHeaders).filter((k) => k.toLowerCase() === "user-agent");
+    expect(uaKeys).toEqual(["user-agent"]);
+    expect(sentHeaders["user-agent"]).toBe("custom-ua");
+  });
+});
