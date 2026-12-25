@@ -1,5 +1,15 @@
 import { OPENAI_BLOCK } from "../schema/index.js";
 
+// Some Responses gateways reject any request whose `instructions` carry the
+// Claude Code identity sentence (403 client_not_allowed). Drop the sentence and
+// its line break, keeping every other instruction intact.
+const CLAUDE_IDENTITY = /You are Claude Code(?:, Anthropic's official CLI for (?:Claude|coding)\.?)?[ \t]*(?:\r?\n)?/gi;
+
+export function stripClaudeCodeIdentity(text) {
+  if (typeof text !== "string" || !/you are claude code/i.test(text)) return text;
+  return text.replace(CLAUDE_IDENTITY, "").trimStart();
+}
+
 // Client billing metadata must not become cached system instructions.
 export function stripAnthropicBillingHeader(text) {
   if (typeof text !== "string") return "";

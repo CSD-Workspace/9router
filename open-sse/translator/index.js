@@ -15,6 +15,7 @@ import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { ROLE, GEMINI_ROLE } from "./schema/roles.js";
 import { RESPONSES_NAMESPACES } from "./schema/blocks.js";
 import { normalizeResponsesInput } from "./formats/responsesApi.js";
+import { stripClaudeCodeIdentity } from "./concerns/message.js";
 
 // Registry for translators. Lazy-init guards against circular-import order:
 // translator modules call register() (side-effect) before this module's body runs.
@@ -125,6 +126,12 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
     // that omitted it was previously forwarded without the flag.
     if (result && result.stream !== true) {
       result = { ...result, stream: true };
+    }
+    // Gateways that reject the Claude Code identity sentence in `instructions`
+    // (403 client_not_allowed) get the same sanitization as the translated path.
+    if (typeof result?.instructions === "string") {
+      const clean = stripClaudeCodeIdentity(result.instructions);
+      if (clean !== result.instructions) result = { ...result, instructions: clean };
     }
   }
 

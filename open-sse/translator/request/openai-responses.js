@@ -16,6 +16,7 @@ import {
   normalizeResponsesToolChoice,
 } from "../formats/responsesApi.js";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM } from "../schema/index.js";
+import { stripClaudeCodeIdentity } from "../concerns/message.js";
 import { RESPONSES_NAMESPACES, RESPONSES_TOOL } from "../schema/blocks.js";
 
 const MAX_TOOL_NAME_LEN = 128;
@@ -342,13 +343,13 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
  * than leaking "[object Object]" upstream.
  */
 function extractInstructionsText(content) {
-  if (typeof content === "string") return content;
+  if (typeof content === "string") return stripClaudeCodeIdentity(content);
   if (Array.isArray(content)) {
-    return content.map((c) => {
+    return stripClaudeCodeIdentity(content.map((c) => {
       if (typeof c?.text === "string") return c.text;
       if (typeof c?.content === "string") return c.content;
       return "";
-    }).filter(Boolean).join("\n");
+    }).filter(Boolean).join("\n"));
   }
   return "";
 }
@@ -406,6 +407,7 @@ export function openaiToOpenAIResponsesRequest(model, body, stream, credentials)
   // Body already in Responses API format (e.g. Cursor CLI calling /chat/completions with input[])
   if (body.input) {
     const out = { ...body, model, stream: true };
+    if (typeof out.instructions === "string") out.instructions = stripClaudeCodeIdentity(out.instructions);
     if (out.max_output_tokens === undefined) {
       if (out.max_completion_tokens !== undefined) out.max_output_tokens = out.max_completion_tokens;
       else if (out.max_tokens !== undefined) out.max_output_tokens = out.max_tokens;
