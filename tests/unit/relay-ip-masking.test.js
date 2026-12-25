@@ -186,8 +186,8 @@ describe("deploy routes ship the stripping source", () => {
     } finally {
       globalThis.fetch = fetch;
     }
-    const upload = bodies.find((b) => b.body instanceof FormData);
-    const source = await upload.body.get("index.js").text();
+    const upload = bodies.find((b) => Buffer.isBuffer(b.body));
+    const source = upload.body.toString("utf8");
     expect(source).toContain("relayIpHeaders");
     expect(source).toContain("cf-connecting-ip");
   });

@@ -5,6 +5,7 @@ import { refreshWithRetry } from "../services/tokenRefresh.js";
 import { getEmbeddingAdapter } from "./embeddingProviders/index.js";
 import { PROVIDER_ID_TO_ALIAS, getModelParams } from "../config/providerModels.js";
 import { resolveInputType } from "../config/embeddingParams.js";
+import { applyCaseInsensitiveHeaders } from "../providers/compatibleHeaders.js";
 
 /**
  * Resolve `input_type` for models that declare it (registry `models[].params`).
@@ -66,7 +67,7 @@ export async function handleEmbeddingsCore({
     url = adapter.buildUrl(model, credentials, ctx);
     headers = adapter.buildHeaders(credentials, ctx);
     if (providerOverrides?.headers) {
-      Object.assign(headers, providerOverrides.headers);
+      applyCaseInsensitiveHeaders(headers, providerOverrides.headers);
     }
     requestBody = adapter.buildBody(model, {
       input,
@@ -118,7 +119,7 @@ export async function handleEmbeddingsCore({
       try {
         const retryHeaders = adapter.buildHeaders(credentials, ctx);
         if (providerOverrides?.headers) {
-          Object.assign(retryHeaders, providerOverrides.headers);
+          applyCaseInsensitiveHeaders(retryHeaders, providerOverrides.headers);
         }
         const retryUrl = adapter.buildUrl(model, credentials, ctx);
         providerResponse = await fetch(retryUrl, {

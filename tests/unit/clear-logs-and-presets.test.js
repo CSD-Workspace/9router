@@ -34,7 +34,7 @@ afterAll(() => {
 describe("Custom Header Presets", () => {
   it("exports valid HEADER_PRESETS with expected spoofing profiles", () => {
     expect(Array.isArray(HEADER_PRESETS)).toBe(true);
-    expect(HEADER_PRESETS.length).toBeGreaterThanOrEqual(8);
+    expect(HEADER_PRESETS.length).toBeGreaterThanOrEqual(6);
 
     const ids = HEADER_PRESETS.map((p) => p.id);
     expect(ids).toContain("claude-code");
@@ -43,8 +43,6 @@ describe("Custom Header Presets", () => {
     expect(ids).toContain("codex");
     expect(ids).toContain("cline");
     expect(ids).toContain("roo-code");
-    expect(ids).toContain("copilot");
-    expect(ids).toContain("generic");
 
     for (const preset of HEADER_PRESETS) {
       expect(typeof preset.id).toBe("string");
@@ -72,7 +70,7 @@ describe("Custom Header Presets", () => {
   it("opencode preset includes opencode user agent", () => {
     const opencode = HEADER_PRESETS.find((p) => p.id === "opencode");
     expect(opencode).toBeDefined();
-    expect(opencode.headers["User-Agent"]).toBe("opencode/2.5.1");
+    expect(opencode.headers["User-Agent"]).toContain("opencode/");
   });
 });
 

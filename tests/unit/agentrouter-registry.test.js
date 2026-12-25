@@ -32,12 +32,7 @@ describe("AgentRouter Registry & Free Tier Integration", () => {
     expect(PROVIDERS.agentrouter).toBeDefined();
     expect(PROVIDER_MODELS.ar).toBeDefined();
     const modelIds = PROVIDER_MODELS.ar.map((m) => m.id);
-    expect(modelIds).toEqual([
-      "gpt-6.2-astra",
-      "gpt-6.2-sol",
-      "gemini-4-carbon",
-      "gemini-4-neon",
-    ]);
+    expect(modelIds).toEqual(["deepseek-v4.1-flash"]);
   });
 
   it("resolves targetFormat and supportedFormats for curated models", () => {

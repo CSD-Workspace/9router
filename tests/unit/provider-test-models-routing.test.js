@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/localDb", () => ({
   getProviderConnectionById: mocks.getProviderConnectionById,
   getApiKeys: mocks.getApiKeys,
+  getSettings: async () => ({}),
+  getProviderNodes: async () => [],
 }));
 
 vi.mock("@/shared/utils/machineId", () => ({
